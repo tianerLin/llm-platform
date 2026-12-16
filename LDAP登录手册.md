@@ -1,122 +1,151 @@
-# GLM 平台 · LDAP 登录手册
+# 域账号登录 API 用法
 
-> 适用版本：2026-12（单文件 app.py 架构）
-> 阅读对象：平台管理员 / 运维
+> 平台地址：生产 `http://192.168.124.128:8000`，本机 `http://127.0.0.1:8000`
+> 所有请求/响应均为 JSON（`Content-Type: application/json`）
 
 ---
 
-## 1. 登录链路总览
+## 1. 登录：`POST /api/login`
 
-```
-用户浏览器 ──POST /api/login──► GLM 平台(FastAPI)
-                                  │
-                                  ├─① 服务账号绑定 → AD 检索用户 DN
-                                  ├─② 用户 DN + 用户密码再绑定（真实验密）
-                                  └─③ 通过 → 写 sessions 表，发 24h 滑动会话
+**请求**
+
+```json
+{ "username": "x30770", "password": "对应的域密码" }
 ```
 
-平台**不存储任何用户密码**，每次登录都直连公司 AD 现场验证。
+**成功 200**
 
-## 2. 配置项
-
-| 环境变量 | 默认值 | 说明 |
-|---|---|---|
-| `LDAP_URL` | `ldap://10.153.0.61:3268` | AD 域控地址。**3268 是全局编录（GC）端口**，检索全林；普通 LDAP 是 389，LDAPS 是 636 |
-| `LDAP_BIND_DN` | 空（必填） | 服务账号（用于检索用户），如 `xxx@h3c.huawei-3com.com` |
-| `LDAP_BIND_PW` | 空（必填） | 服务账号密码 |
-| `LDAP_BASE` | `dc=h3c,dc=huawei-3com,dc=com` | 检索起点（一般不用动） |
-| `ROOT_USERS` | `lys48341` | 内置管理员，逗号分隔；恒为 root，页面无法降权 |
-| `SESSION_TTL_HOURS` | `24` | 会话滑动过期时长（每次使用自动续期） |
-
-**凭据存放位置**（`.env` 文件，已被 .gitignore 排除，绝不入库）：
-
-| 位置 | 路径 | 加载方式 |
-|---|---|---|
-| 124.128 服务器 | `/opt/llm-platform/.env`（权限 600） | `start.sh` 自动 `--env-file` 注入容器 |
-| 本机开发 | `llm-platform\.env` | 启动前 `export $(grep -v '^#' .env \| xargs)` |
-
-`.env` 模板：
-
-```ini
-LDAP_BIND_DN=<服务账号UPN>
-LDAP_BIND_PW=<服务账号密码>
-# LDAP_URL=ldap://10.153.0.61:3268   # 可选，覆盖默认
+```json
+{
+  "token": "9f3c1a...(48位随机十六进制)",
+  "username": "x30770",
+  "display": "徐凯林 (SWRD, CCSPL)",
+  "role": "user"          // "root"=管理员
+}
 ```
 
-## 3. 认证流程细节（两阶段绑定）
+**失败 401**
 
-1. **服务账号绑定**：平台用 `LDAP_BIND_DN/PW` 连上 AD，在 `LDAP_BASE` 下按 `sAMAccountName=<用户名>` 检索，取到用户的 DN、显示名、邮箱。查不到 → 登录失败。
-2. **用户身份验证**：用**第 1 步查到的用户 DN + 用户输入的密码**做第二次绑定。绑定成功即密码正确；任何异常（密码错、账号禁用/锁定）→ 返回 401「域账号或密码错误」。
-3. **发会话**：验证通过后生成随机 token 写入 `sessions` 表（含 24h 过期时间），前端存 localStorage，之后每次 API 调用带 `Authorization: Bearer <token>`，活跃时自动续期 24h。
+```json
+{ "detail": "域账号或密码错误" }
+```
 
-细节说明：
+密码直接到公司 AD 现场验证，平台不存储密码。账号锁定/禁用、AD 不可达同样返回 401（约 5~8 秒内返回，不会挂死）。
 
-- 用户名做了 LDAP 过滤字符转义（`escape_filter_chars`），防 LDAP 注入
-- 连接超时 5s、读超时 8s，AD 不可达时登录会在数秒内失败而非挂死
-- 会话在登录时顺带清理过期记录；服务重启**不掉线**（会话在数据库）
-- 角色规则：`ROOT_USERS` 内账号登录恒为管理员；其他用户的角色以数据库为准（管理员可在「用量总览」页用下拉框调整，重启/登录不回退）
-
-## 4. 日常运维
-
-### 4.1 验证 LDAP 链路（不依赖真实用户密码）
-
-服务器上执行：
+**curl 示例**
 
 ```bash
-ssh sysci@192.168.124.128
-docker exec llm-platform python -c "
-import os, sys
-from ldap3 import Server, Connection
-url = os.environ.get('LDAP_URL', 'ldap://10.153.0.61:3268')
-srv = Server(url, get_info=None, connect_timeout=5)
-c = Connection(srv, user=os.environ['LDAP_BIND_DN'], password=os.environ['LDAP_BIND_PW'],
-               auto_bind=True, receive_timeout=8)
-c.search('dc=h3c,dc=huawei-3com,dc=com', '(sAMAccountName=lys48341)', 'SUBTREE',
-         attributes=['displayName'])
-print('OK:', c.entries[0].entry_dn if c.entries else '账号未找到')
-"
+curl -X POST http://192.168.124.128:8000/api/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"x30770","password":"你的域密码"}'
 ```
 
-- 输出 DN → 链路和服务账号都正常
-- 报 `LDAPSocketOpenError` → 网络不通（见 5）
-- 报 `invalid credentials` → 服务账号密码失效（见 4.2）
+## 2. 携带会话令牌调用后续接口
 
-### 4.2 更换服务账号 / 修改密码
+登录拿到的 `token` 放在请求头里：
+
+```
+Authorization: Bearer <token>
+```
+
+会话规则：**24 小时滑动过期**（每次调用自动续期 24 小时），服务重启不掉线。任何接口返回 401 即会话已过期，应重新走登录。
+
+### 2.1 查当前用户：`GET /api/me`
 
 ```bash
-# 1) 编辑服务器 .env（只改这两行）
-vim /opt/llm-platform/.env
-# LDAP_BIND_DN=新账号
-# LDAP_BIND_PW=新密码
-
-# 2) 重启容器使 .env 重新加载
-cd /opt/llm-platform && bash start.sh
-
-# 3) 用 4.1 的命令验证
+curl http://192.168.124.128:8000/api/me -H "Authorization: Bearer <token>"
 ```
 
-本机开发实例同理：改本地 `.env` → 重启 python 进程。
+```json
+{
+  "username": "x30770",
+  "display_name": "徐凯林 (SWRD, CCSPL)",
+  "role": "user",
+  "created_at": "2026-12-14 10:00:00",
+  "last_login": "2026-12-16 09:00:00"
+}
+```
 
-### 4.3 提升某人为管理员
+### 2.2 退出登录：`POST /api/logout`
 
-推荐：管理员登录平台 → 「用量总览」→ 角色下拉框改为管理员 → 对方**下次登录**生效（左侧出现用量总览/节点监控/模型管理页签）。
-兜底：把账号加入容器环境变量 `ROOT_USERS`（逗号分隔）后 `bash start.sh`。
+```bash
+curl -X POST http://192.168.124.128:8000/api/logout -H "Authorization: Bearer <token>"
+```
 
-## 5. 故障排查
+```json
+{ "ok": true }
+```
 
-| 现象 | 可能原因 | 处理 |
+服务端会话立即销毁，之后该 token 再调用任何接口返回 401。
+
+## 3. 错误码约定
+
+| 状态码 | 含义 | 客户端应做的事 |
 |---|---|---|
-| 登录报「域账号或密码错误」 | ① 密码真的错了 ② AD 侧账号锁定/禁用 ③ **服务账号密码失效**（平台连不上 AD 也是这个报错） | 先跑 4.1 区分：脚本通 → 用户侧问题；脚本不通 → 平台/AD 侧问题 |
-| 4.1 报 `LDAPSocketOpenError` | 域控不可达：网络策略变更、AD 故障 | `telnet 10.153.0.61 3268` 测连通；找域管确认 GC 端口 |
-| 4.1 报 invalid credentials | 服务账号密码过期/被改 | 按 4.2 更新 `.env` |
-| 服务账号能通但某用户登录失败 | 用户不在检索范围内、sAMAccountName 不一致 | 用 4.1 脚本把 `lys48341` 换成该用户名试检索 |
-| 登录成功但一会就掉线 | 正常设计外的提前过期 | 确认服务器系统时间正常（过期按 localtime 比较）；`SESSION_TTL_HOURS` 是否被改小 |
-| 改了 .env 不生效 | 容器未重建 | `bash start.sh`（脚本会删旧容器重建并加载 .env） |
+| 200 | 成功 | — |
+| 401 | 未登录 / 会话过期 / 密码错误（登录接口） | 清除本地 token，重新登录 |
+| 403 | 已登录但无权限（该接口仅管理员） | 提示无权限 |
+| 400 | 参数不合法 | 检查请求体 |
 
-## 6. 安全要点
+## 4. 完整调用示例（Python）
 
-- `.env` 权限保持 600，**永远不进 git**（.gitignore 已排除，新增文件注意别把密码写进代码/文档）
-- 服务账号遵循最小权限：只需「登录 + 读目录」权限即可，不要用域管账号
-- 平台数据库里只有：用户名、显示名、邮箱、角色、会话 token——**没有密码**，泄露数据库不等于泄露域密码
-- 服务账号密码按公司策略定期轮换（4.2 流程 1 分钟）
-- 如公司启用 LDAPS，把 `LDAP_URL` 改为 `ldap://…:636`→`ldaps://…:636` 即可（ldap3 自动走 TLS）
+```python
+import requests
+
+BASE = "http://192.168.124.128:8000"
+
+# 1) 登录
+r = requests.post(f"{BASE}/api/login",
+                  json={"username": "x30770", "password": "域密码"})
+r.raise_for_status()
+token = r.json()["token"]
+H = {"Authorization": f"Bearer {token}"}
+
+# 2) 携带令牌访问
+me = requests.get(f"{BASE}/api/me", headers=H).json()
+print(me["display_name"], me["role"])
+
+# 3) 任意接口遇 401 → 重新登录
+if requests.get(f"{BASE}/api/me", headers=H).status_code == 401:
+    token = requests.post(f"{BASE}/api/login",
+                          json={"username": "x30770", "password": "域密码"}).json()["token"]
+
+# 4) 退出（销毁服务端会话）
+requests.post(f"{BASE}/api/logout", headers=H)
+```
+
+**JavaScript（fetch）登录示例**
+
+```javascript
+const r = await fetch('http://192.168.124.128:8000/api/login', {
+  method: 'POST',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({username: 'x30770', password: '域密码'})
+});
+const {token, display, role} = await r.json();
+localStorage.setItem('tk', token);   // 之后所有请求带 Authorization: Bearer <token>
+```
+
+## 5. 第三方系统复用本登录（可选）
+
+如果你的系统想拿平台当统一域账号认证：
+
+1. 用户在你的系统输入域账号密码 → 你的后端转发调 `POST /api/login`
+2. 拿到 200/`token` 即认证通过（401 即拒绝），`role` 字段可顺便做权限分流
+3. 你可以选择：自己维护用户态，或后续用 `GET /api/me` 校验 token 有效性
+4. **不要**在你的系统里缓存/落库域密码，失败重试交给用户
+
+## 6. 附：令牌可用的平台接口一览（均需 Bearer token）
+
+| 接口 | 方法 | 权限 | 用途 |
+|---|---|---|---|
+| `/api/me` | GET | 登录即可 | 当前用户信息 |
+| `/api/logout` | POST | 登录即可 | 销毁会话 |
+| `/api/keys` | GET/POST | 登录即可 | 查/申请 API 令牌（每模型一把） |
+| `/api/keys/{id}` | DELETE | 登录即可 | 吊销令牌 |
+| `/api/models` | GET | 登录即可 | 可用模型列表 |
+| `/api/my-usage` | GET | 登录即可 | 自己的用量画像 |
+| `/api/stats`、`/api/stats/export` | GET | 管理员 | 全员用量/导出 CSV |
+| `/api/nodes*`、`/api/models-config*`、`/api/users/{u}/role` | — | 管理员 | 监控/模型/角色管理 |
+
+（`/v1/chat/completions`、`/v1/models` 不走本会话，用 `sk-` 开头的 API 令牌）
