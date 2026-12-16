@@ -1,0 +1,9 @@
+# 运行时产物与敏感文件, 不入库
+llmgate.db
+test_*.db
+node_exporter_cache/
+__pycache__/
+*.pyc
+*.zip
+*.tar
+.env

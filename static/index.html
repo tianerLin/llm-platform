@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GLM 平台</title>
+<style>
+:root{--bg:#f5f7fa;--card:#ffffff;--line:#e3e8f0;--txt:#1f2733;--sub:#69758c;--acc:#2f6bff;--ok:#18a058;--warn:#e6a23c;--danger:#e5484d}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:-apple-system,"Microsoft YaHei",sans-serif;min-height:100vh}
+.wrap{flex:1;width:100%;max-width:1080px;margin:0 auto;padding:26px 28px}
+h2{font-size:19px;margin-bottom:16px;display:flex;align-items:center;gap:10px}
+h2 .dot{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+label{display:block;color:var(--sub);font-size:13px;margin:10px 0 5px}
+input{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--txt);font-size:14px}
+input:focus{outline:none;border-color:var(--acc)}
+button{padding:10px 18px;border-radius:8px;border:none;background:var(--acc);color:#fff;font-size:14px;cursor:pointer;margin-top:14px}
+button:hover{filter:brightness(1.06)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--sub)}
+button.danger{background:var(--danger)}
+button.mini{margin:0;padding:4px 10px;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--sub);text-align:left;padding:8px;border-bottom:1px solid var(--line);font-weight:500}
+td{padding:9px 8px;border-bottom:1px solid #eef2f7}
+.mono{font-family:Consolas,monospace;font-size:12px;word-break:break-all}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px}
+.tag.root{background:rgba(47,107,255,.12);color:var(--acc)}
+.tag.user{background:rgba(105,117,140,.14);color:var(--sub)}
+.tag.ok{background:rgba(24,160,88,.12);color:var(--ok)}
+.tag.down{background:rgba(229,72,77,.14);color:var(--danger)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.kpi{background:#fafbfd;border:1px solid var(--line);border-radius:10px;padding:14px}
+.kpi .v{font-size:26px;font-weight:600;margin-top:4px}
+.kpi .l{color:var(--sub);font-size:12px}
+/* 左侧导航 */
+#main{display:flex;min-height:100vh}
+#side{width:216px;flex-shrink:0;background:var(--card);border-right:1px solid var(--line);
+      padding:22px 14px 16px;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+#side .logo{font-size:16px;font-weight:600;padding:2px 10px 18px;display:flex;align-items:center;gap:9px}
+#side .logo .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);flex-shrink:0}
+#tabs{display:flex;flex-direction:column;gap:6px;flex:1}
+#tabs button{margin:0;text-align:left;padding:11px 14px;border-radius:8px;background:transparent;
+             border:1px solid transparent;color:var(--sub);font-size:14px}
+#tabs button.on{background:var(--acc);color:#fff}
+#tabs button:hover:not(.on){background:#f0f4fa}
+.side-foot{border-top:1px solid var(--line);padding-top:12px}
+#whoami{color:var(--sub);font-size:12px;padding:0 10px 4px;word-break:break-all}
+/* 角色下拉 */
+.role-dd{position:relative;display:inline-block}
+.role-btn{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font-size:12px;cursor:pointer;border:1px solid transparent;user-select:none;white-space:nowrap}
+.role-btn.root{background:rgba(47,107,255,.12);color:var(--acc)}
+.role-btn.user{background:rgba(105,117,140,.14);color:var(--sub)}
+.role-btn:hover{border-color:var(--line)}
+.role-btn .arr{font-size:10px;opacity:.7;transition:transform .15s;display:inline-block}
+.role-dd.open .role-btn{border-color:var(--acc)}
+.role-dd.open .role-btn .arr{transform:rotate(180deg)}
+.role-menu{position:absolute;top:calc(100% + 4px);left:0;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(31,39,51,.12);padding:4px;display:none;z-index:20;min-width:104px}
+.role-dd.open .role-menu{display:block}
+.role-item{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:7px;font-size:13px;cursor:pointer;color:var(--txt)}
+.role-item:hover{background:#f0f4fa}
+.role-item .dot2{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.role-item .tick{margin-left:auto;color:var(--acc);font-size:12px;visibility:hidden}
+.role-item.sel .tick{visibility:visible}
+/* 表单内的模型下拉 */
+.mdd{position:relative;flex:1;min-width:0}
+.mdd .role-btn{width:100%;font-size:14px;padding:10px 12px;border-radius:8px;background:#fff;border:1px solid var(--line);color:var(--txt);justify-content:space-between}
+.mdd .role-btn:hover,.mdd.open .role-btn{border-color:var(--acc)}
+.mdd .role-btn .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mdd .role-menu{width:100%;min-width:0}
+.mdd .role-item .sub{margin-left:6px}
+/* 登录页 */
+#login-box{max-width:380px;margin:12vh auto}
+.toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#262c3a;color:#fff;
+       padding:10px 18px;border-radius:8px;display:none;z-index:9;font-size:14px}
+.bar{height:6px;background:#edf1f7;border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.sub{color:var(--sub);font-size:12px}
+.row{display:flex;gap:10px;align-items:flex-end}
+@media (max-width:760px){ .wrap{padding:18px 14px} #side{width:168px;padding:18px 10px} }
+.card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.card-ops{display:flex;gap:6px;flex-shrink:0}
+.add-tile{border-style:dashed;display:flex;align-items:center;justify-content:center;color:var(--sub);cursor:pointer;font-size:14px}
+.add-tile:hover{color:var(--acc);border-color:var(--acc)}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+
+<!-- 登录页 -->
+<div id="login-box" class="card">
+  <h2><span class="dot"></span>GLM 大模型平台</h2>
+  <div class="sub" style="margin-bottom:6px">使用公司域账号登录</div>
+  <label>域账号</label><input id="lg-user" placeholder="例如 x30770" autocomplete="username">
+  <label>域密码</label><input id="lg-pass" type="password" autocomplete="current-password">
+  <button style="width:100%" onclick="doLogin()">登 录</button>
+</div>
+
+<!-- 主界面：左侧导航 + 内容区 -->
+<div id="main" style="display:none">
+  <aside id="side">
+    <div class="logo"><span class="dot"></span>GLM 大模型平台</div>
+    <nav id="tabs"></nav>
+    <div class="side-foot">
+      <div id="whoami"></div>
+      <button class="ghost" style="width:100%;margin:0" onclick="logout()">退出登录</button>
+    </div>
+  </aside>
+  <div class="wrap" id="page"></div>
+</div>
+
+<script>
+let TOKEN = localStorage.getItem('tk') || '';
+let ME = null;
+const $ = s => document.querySelector(s);
+const toast = m => { const t=$('#toast'); t.textContent=m; t.style.display='block'; setTimeout(()=>t.style.display='none',2500); };
+const fmt = n => n>=1e6 ? (n/1e6).toFixed(1)+'M' : n>=1e3 ? (n/1e3).toFixed(1)+'k' : n;
+async function api(path, opt={}) {
+  const r = await fetch(path, {...opt, headers: {'Content-Type':'application/json', 'Authorization':'Bearer '+TOKEN, ...(opt.headers||{})}});
+  if (r.status === 401) { localStorage.removeItem('tk'); location.reload(); }
+  const j = await r.json().catch(()=>({}));
+  j.__status = r.status;
+  return j;
+}
+
+function doLogin(){
+  const username = $('#lg-user').value.trim(), password = $('#lg-pass').value;
+  if(!username || !password) return toast('请输入账号和密码');
+  fetch('/api/login', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({username, password})})
+    .then(async r => { const j = await r.json();
+      if(!r.ok) throw new Error(j.detail || '登录失败');
+      TOKEN = j.token; localStorage.setItem('tk', TOKEN); boot(); })
+    .catch(e => toast(e.message));
+}
+$('#lg-pass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+function logout(){
+  api('/api/logout',{method:'POST'}).finally(()=>{ localStorage.removeItem('tk'); location.reload(); });
+}
+
+function boot(){
+  api('/api/me').then(u => { ME = u; render(); })
+    .catch(()=>{ localStorage.removeItem('tk'); });
+}
+
+function render(){
+  $('#login-box').style.display='none';
+  $('#main').style.display='flex';
+  $('#whoami').textContent = `${ME.display_name || ME.username}（${ME.role==='root'?'管理员':'用户'}）`;
+  const tabs = [['keys','我的令牌'],['profile','用户画像']];
+  if(ME.role==='root') tabs.push(['overview','用量总览'],['nodes','节点监控'],['models','模型管理']);
+  $('#tabs').innerHTML = tabs.map(([k,n])=>`<button data-t="${k}" onclick="go('${k}')">${n}</button>`).join('');
+  go(tabs[0][0]);
+}
+function go(t){
+  clearInterval(window._ni); window._ni = null;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+  const P = $('#page');
+  if(t==='keys') pageKeys(P);
+  if(t==='profile') pageProfile(P);
+  if(t==='overview') pageOverview(P);
+  if(t==='nodes') pageNodes(P);
+  if(t==='models') pageModelsCfg(P);
+}
+
+/* ---------- 我的令牌（每个模型一把） ---------- */
+function pageKeys(P){
+  Promise.all([api('/api/keys'), api('/api/models')]).then(([keys, ms]) => {
+    const models = ms.models||[];
+    const has = keys.length > 0;
+    P.innerHTML = `
+    <h2><span class="dot"></span>我的令牌</h2>
+    <div class="card">
+      <b>调用方式</b>
+      <div class="sub" style="margin-top:6px">Base URL: <span class="mono">http://${location.host}/v1</span>　模型名: <span class="mono">${models.map(m=>m.alias).join('、')||'-'}</span><br>
+      每个模型需单独申请一把 Key（每个模型同时限一把，吊销后可重新申请），客户端里模型名与 Key 需配套使用。</div>
+    </div>
+    <div class="card">
+      ${has ? `
+      <table style="margin-top:8px"><tr><th>模型</th><th>名称</th><th>Key</th><th>已用 tokens</th><th>创建时间</th><th></th></tr>
+      ${keys.map(k=>`<tr><td>${k.model_name||'-'}<div class="sub mono">${k.model_alias||''}</div></td>
+        <td>${k.name}</td><td class="mono">${k.key}</td><td>${fmt(k.used)}</td>
+        <td class="sub">${k.created_at}</td>
+        <td><button class="danger mini" style="margin:0;padding:4px 10px" onclick="delKey(${k.id})">吊销</button></td></tr>`).join('')}
+      </table>` : `
+      <div class="row" style="margin-top:4px">
+        <div class="mdd" id="kg-model" data-value="${models[0]?models[0].id:''}">
+          <div class="role-btn" onclick="mdlToggle(this,event)"><span class="label">${models[0]?esc(models[0].name)+'（'+esc(models[0].alias)+'）':'暂无模型'}</span><span class="arr">▾</span></div>
+          <div class="role-menu">
+            ${models.map((m,i)=>`<div class="role-item ${i===0?'sel':''}" data-val="${m.id}" data-label="${esc(m.name)}（${esc(m.alias)}）" onclick="mdlPick(this,event)"><span class="dot2" style="background:var(--acc)"></span><span>${esc(m.name)}<span class="sub">${esc(m.alias)}</span></span><span class="tick">✓</span></div>`).join('')}
+          </div>
+        </div>
+        <div style="flex:1"><label style="margin-top:0">令牌名称</label><input id="kn" placeholder="例如：我的脚本"></div>
+        <button style="margin:0" onclick="mkKey()">创建令牌</button>
+      </div>`}
+    </div>
+    ${has ? `<div class="sub" style="margin-top:-6px">已持有各模型的令牌；如需新模型或更换，先吊销对应模型的令牌。</div>` : ''}
+    ${has && models.some(m=>!keys.some(k=>k.group_id===m.id)) ? `<div class="row" style="margin-top:14px">
+        <div class="mdd" id="kg-model" data-value="${models.filter(m=>!keys.some(k=>k.group_id===m.id))[0].id}">
+          <div class="role-btn" onclick="mdlToggle(this,event)"><span class="label">${esc(models.filter(m=>!keys.some(k=>k.group_id===m.id))[0].name)}（${esc(models.filter(m=>!keys.some(k=>k.group_id===m.id))[0].alias)}）</span><span class="arr">▾</span></div>
+          <div class="role-menu">
+            ${models.filter(m=>!keys.some(k=>k.group_id===m.id)).map(m=>`<div class="role-item" data-val="${m.id}" data-label="${esc(m.name)}（${esc(m.alias)}）" onclick="mdlPick(this,event)"><span class="dot2" style="background:var(--acc)"></span><span>${esc(m.name)}<span class="sub">${esc(m.alias)}</span></span><span class="tick">✓</span></div>`).join('')}
+          </div>
+        </div>
+        <div style="flex:1"><label style="margin-top:0">令牌名称</label><input id="kn2" placeholder="例如：我的脚本"></div>
+        <button style="margin:0" onclick="mkKey2()">创建令牌</button>
+      </div>` : (has ? '<div class="sub" style="margin-top:10px">所有模型都已持有令牌。</div>' : '')}`;
+  });
+}
+function mdlToggle(btn, ev){
+  ev.stopPropagation();
+  const dd = btn.closest('.mdd');
+  document.querySelectorAll('.role-dd.open, .mdd.open').forEach(x => { if(x !== dd) x.classList.remove('open'); });
+  dd.classList.toggle('open');
+}
+function mdlPick(el, ev){
+  ev.stopPropagation();
+  const dd = el.closest('.mdd');
+  dd.dataset.value = el.dataset.val;
+  dd.querySelector('.role-btn .label').textContent = el.dataset.label;
+  dd.querySelectorAll('.role-item').forEach(i => i.classList.toggle('sel', i === el));
+  dd.classList.remove('open');
+}
+function mkKey(){ const name=$('#kn').value||'默认令牌'; const gid=parseInt($('#kg-model').dataset.value);
+  api('/api/keys',{method:'POST',body:JSON.stringify({name, group_id:gid})}).then(r=>{
+    if(r.__status!==200) return toast(r.detail||'创建失败');
+    toast('已创建'); go('keys'); }); }
+function mkKey2(){ const name=$('#kn2').value||'默认令牌'; const gid=parseInt($('#kg-model').dataset.value);
+  api('/api/keys',{method:'POST',body:JSON.stringify({name, group_id:gid})}).then(r=>{
+    if(r.__status!==200) return toast(r.detail||'创建失败');
+    toast('已创建'); go('keys'); }); }
+function delKey(id){ if(confirm('确定吊销该令牌？吊销后立即失效，可重新申请一个。'))
+  api('/api/keys/'+id,{method:'DELETE'}).then(()=>go('keys')); }
+
+/* ---------- 用户画像（自己的用量） ---------- */
+function pageProfile(P){
+  api('/api/my-usage').then(d => {
+    const t = d.total || {};
+    P.innerHTML = `
+    <h2><span class="dot"></span>用户画像</h2>
+    <div class="grid" style="margin-bottom:16px">
+      <div class="kpi"><div class="l">总调用次数</div><div class="v">${t.calls||0}</div></div>
+      <div class="kpi"><div class="l">输入 tokens</div><div class="v">${fmt(t.pt||0)}</div></div>
+      <div class="kpi"><div class="l">输出 tokens</div><div class="v">${fmt(t.ct||0)}</div></div>
+      <div class="kpi"><div class="l">合计 tokens</div><div class="v">${fmt((t.pt||0)+(t.ct||0))}</div></div>
+    </div>
+    <div class="card"><b>按模型</b>
+      <table style="margin-top:10px"><tr><th>模型</th><th>调用</th><th>输入</th><th>输出</th><th>合计</th></tr>
+      ${(d.models||[]).map(m=>`<tr><td class="mono">${m.model||'-'}</td><td>${m.calls}</td><td>${fmt(m.pt)}</td><td>${fmt(m.ct)}</td><td><b>${fmt(m.pt+m.ct)}</b></td></tr>`).join('') || '<tr><td colspan=5 class="sub">暂无数据</td></tr>'}
+      </table></div>
+    <div class="card"><b>按日统计</b>
+      <table style="margin-top:10px"><tr><th>日期</th><th>输入</th><th>输出</th><th>合计</th></tr>
+      ${(d.daily||[]).map(x=>`<tr><td>${x.d}</td><td>${fmt(x.pt)}</td><td>${fmt(x.ct)}</td><td><b>${fmt(x.pt+x.ct)}</b></td></tr>`).join('') || '<tr><td colspan=4 class="sub">暂无数据</td></tr>'}
+      </table></div>
+    <div class="card"><b>最近调用（最多 200 条）</b>
+      <table style="margin-top:10px"><tr><th>模型</th><th>后端</th><th>输入</th><th>输出</th><th>时间</th></tr>
+      ${(d.rows||[]).map(r=>`<tr><td class="mono">${r.model||'-'}</td><td class="mono">${r.backend||'-'}</td><td>${r.pt}</td><td>${r.ct}</td><td class="sub">${r.created_at}</td></tr>`).join('') || '<tr><td colspan=5 class="sub">暂无数据</td></tr>'}
+      </table></div>`;
+  });
+}
+
+/* ---------- 用量总览（全员，仅管理员） ---------- */
+function pageOverview(P){
+  api('/api/stats').then(d => {
+    P.innerHTML = `
+    <h2><span class="dot"></span>用量总览
+      <span style="flex:1"></span>
+      <button class="ghost mini" style="margin:0;padding:6px 14px" onclick="exportCsv()">导出 CSV</button>
+    </h2>
+    <div class="card">
+      <table><tr><th>用户</th><th>角色</th><th>调用</th><th>输入 tokens</th><th>输出 tokens</th></tr>
+      ${(d.users||[]).map(u=>{const safeU=u.username.replace(/'/g,"\\'");return `<tr><td>${u.display_name||u.username}<div class="sub">${u.username}</div></td>
+        <td>${u.username===ME.username
+          ? `<span class="role-btn ${u.role}" style="cursor:default">${u.role==='root'?'管理员':'用户'}</span><div class="sub">（自己）</div>`
+          : `<div class="role-dd">
+               <div class="role-btn ${u.role}" onclick="toggleRoleMenu(this,event)"><span class="label">${u.role==='root'?'管理员':'用户'}</span><span class="arr">▾</span></div>
+               <div class="role-menu">
+                 <div class="role-item ${u.role==='user'?'sel':''}" data-role="user" onclick="pickRole('${safeU}','user',event)"><span class="dot2" style="background:var(--sub)"></span>用户<span class="tick">✓</span></div>
+                 <div class="role-item ${u.role==='root'?'sel':''}" data-role="root" onclick="pickRole('${safeU}','root',event)"><span class="dot2" style="background:var(--acc)"></span>管理员<span class="tick">✓</span></div>
+               </div>
+             </div>`}</td>
+        <td>${u.calls}</td><td>${fmt(u.pt)}</td><td>${fmt(u.ct)}</td></tr>`}).join('') || '<tr><td colspan=5 class="sub">暂无数据</td></tr>'}
+      </table></div>`;
+  });
+}
+function toggleRoleMenu(btn, ev){
+  ev.stopPropagation();
+  const dd = btn.closest('.role-dd');
+  document.querySelectorAll('.role-dd.open').forEach(x => { if(x !== dd) x.classList.remove('open'); });
+  dd.classList.toggle('open');
+}
+document.addEventListener('click', () => document.querySelectorAll('.role-dd.open, .mdd.open').forEach(x => x.classList.remove('open')));
+document.addEventListener('keydown', e => { if(e.key === 'Escape') document.querySelectorAll('.role-dd.open, .mdd.open').forEach(x => x.classList.remove('open')); });
+async function pickRole(username, role, ev){
+  ev.stopPropagation();
+  const dd = ev.target.closest('.role-dd');
+  dd.classList.remove('open');
+  const r = await api('/api/users/' + encodeURIComponent(username) + '/role',
+                      {method:'PUT', body:JSON.stringify({role})});
+  if(r.__status !== 200){ toast(r.detail || '修改失败'); return; }
+  toast(username + ' 角色已更新为' + (role==='root'?'管理员':'用户'));
+  const btn = dd.querySelector('.role-btn');
+  btn.className = 'role-btn ' + role;
+  btn.querySelector('.label').textContent = role==='root' ? '管理员' : '用户';
+  dd.querySelectorAll('.role-item').forEach(it => it.classList.toggle('sel', it.dataset.role === role));
+}
+async function exportCsv(){
+  const r = await fetch('/api/stats/export', {headers:{'Authorization':'Bearer '+TOKEN}});
+  if(r.status === 401){ localStorage.removeItem('tk'); location.reload(); return; }
+  if(!r.ok){ toast('导出失败'); return; }
+  const blob = await r.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '用量总览_' + new Date().toISOString().slice(0,10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('已导出');
+}
+
+/* ---------- 节点监控（仅管理员，卡片内直接增删改） ---------- */
+let nodeMode = null;      // null=浏览, 'add'=添加中, 数字=编辑该节点
+let nodeCache = [];       // 最近一次卡片数据, 编辑切换时免请求重绘
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+function pageNodes(P){
+  P.innerHTML = `
+  <h2><span class="dot"></span>节点监控
+    <span style="flex:1"></span>
+    <button class="ghost mini" style="margin:0;padding:6px 14px" onclick="manualRefreshNodes(this)">手动刷新</button>
+  </h2>
+  <div class="grid" id="node-cards"></div>
+  <div class="sub" style="margin-top:2px">卡片右上角可编辑、删除节点；新增或修改后监控数据在 15 秒内生效。</div>`;
+  drawNodeCards();
+  clearInterval(window._ni); window._ni = setInterval(drawNodeCards, 15000);
+}
+async function manualRefreshNodes(btn){
+  if(nodeMode !== null) return toast('请先完成或取消当前表单');
+  btn.disabled = true; btn.textContent = '刷新中…';
+  try{ await drawNodeCards(); } finally { btn.disabled = false; btn.textContent = '手动刷新'; }
+}
+function nodeCardHtml(n){
+  if(nodeMode === n.id){
+    return `<div class="card" style="margin:0">
+      <label style="margin-top:0">名称</label><input id="ne-name" value="${esc(n.name)}">
+      <label>IP 地址</label><input id="ne-ip" value="${esc(n.ip)}">
+      <div class="row" style="margin-top:14px">
+        <button class="mini" style="margin:0" onclick="saveNodeCard(${n.id})">保存</button>
+        <button class="ghost mini" style="margin:0" onclick="cancelNodeCard()">取消</button>
+      </div></div>`;
+  }
+  const tag = n.updated ? `<span class="tag ${n.online?'ok':'down'}">${n.online?'在线':'离线'}</span>`
+                        : `<span class="tag user">采集等待中</span>`;
+  return `<div class="card" style="margin:0">
+    <div class="card-head">
+      <div><b>${esc(n.name)}</b> ${tag}<div class="sub mono" style="margin-top:2px">${esc(n.ip)}</div></div>
+      <div class="card-ops">
+        <button class="ghost mini" onclick="editNodeCard(${n.id})">编辑</button>
+        <button class="danger mini" onclick="delNodeCard(${n.id})">删除</button>
+      </div>
+    </div>
+    <div style="margin-top:12px"><span class="sub">CPU 利用率</span><div style="font-size:22px">${n.cpu_pct!=null?n.cpu_pct+'%':'-'}</div>
+      <div class="bar"><i style="width:${n.cpu_pct||0}%"></i></div></div>
+    <div style="margin-top:10px"><span class="sub">内存已用</span><div style="font-size:22px">${n.mem_used_pct!=null?n.mem_used_pct+'%':'-'}</div>
+      <div class="bar"><i style="width:${n.mem_used_pct||0}%;background:var(--warn)"></i></div>
+      <div class="sub" style="margin-top:3px">总内存 ${n.mem_total_gb??'-'} GB</div></div>
+    ${n.vllm?(n.vllm.online?`<div style="margin-top:10px" class="sub">GPU 摘要：KV 缓存 <b style="color:var(--txt)">${n.vllm.kv_pct??'-'}%</b>　显存预留 <b style="color:var(--txt)">${n.vllm.gpu_mem_limit_pct??'-'}%</b>　运行/排队 <b style="color:var(--txt)">${n.vllm.running??0}/${n.vllm.waiting??0}</b></div>`:`<div style="margin-top:10px;color:var(--danger);font-size:12px">vLLM 指标不可达</div>`):''}
+    <div class="sub" style="margin-top:8px">更新于 ${n.updated||'-'}（15 秒自动刷新）</div>
+  </div>`;
+}
+function addTileHtml(){
+  if(nodeMode === 'add'){
+    return `<div class="card" style="margin:0">
+      <label style="margin-top:0">名称</label><input id="ne-name" placeholder="例如：GPU节点C">
+      <label>IP 地址</label><input id="ne-ip" placeholder="例如：10.99.12.160">
+      <label>SSH 账号（选填）</label><input id="ne-sshuser" placeholder="root" autocomplete="off">
+      <label>SSH 密码（选填）</label><input id="ne-sshpass" type="password" placeholder="填写则自动部署 node_exporter" autocomplete="new-password">
+      <div class="sub" style="margin-top:6px">填写 SSH 凭据会在目标机自动安装 node_exporter（约半分钟）；留空则仅添加监控。凭据不会被保存。</div>
+      <div class="row" style="margin-top:14px">
+        <button class="mini" style="margin:0" id="ne-btn" onclick="saveNodeCard()">添加</button>
+        <button class="ghost mini" style="margin:0" onclick="cancelNodeCard()">取消</button>
+      </div></div>`;
+  }
+  return `<div class="card add-tile" style="margin:0" onclick="openAddNode()">＋ 添加节点</div>`;
+}
+function renderNodeCards(){
+  const el = $('#node-cards'); if(!el) return;
+  el.innerHTML = nodeCache.map(nodeCardHtml).join('') + addTileHtml();
+}
+function drawNodeCards(){
+  if(nodeMode !== null) return;   // 编辑/添加表单打开时不刷新, 避免冲掉输入
+  return api('/api/nodes').then(d => {
+    if(!$('#node-cards')) return clearInterval(window._ni);
+    nodeCache = d.nodes||[];
+    renderNodeCards();
+  });
+}
+function editNodeCard(id){ nodeMode = id; renderNodeCards(); }
+function openAddNode(){ nodeMode = 'add'; renderNodeCards(); }
+function cancelNodeCard(){ nodeMode = null; renderNodeCards(); }
+async function saveNodeCard(id){
+  const name=$('#ne-name').value.trim(), ip=$('#ne-ip').value.trim();
+  if(!name||!ip) return toast('请填写名称和 IP');
+  // 添加时填了 SSH 密码 -> 走远程自动部署
+  const sp = $('#ne-sshpass'), su = $('#ne-sshuser');
+  if(id==null && sp && sp.value){
+    const btn = $('#ne-btn');
+    btn.disabled = true; btn.textContent = '部署中，约半分钟…';
+    try{
+      const r = await api('/api/nodes/deploy', {method:'POST',
+        body:JSON.stringify({name, ip, ssh_user:(su&&su.value.trim())||'root', ssh_password:sp.value})});
+      if(r.__status !== 200){ toast(r.detail || '部署失败'); return; }
+      toast('部署完成：' + ((r.log||[]).join('；')).slice(-80));
+    } finally {
+      btn.disabled = false; btn.textContent = '添加';
+    }
+    nodeMode = null; drawNodeCards(); return;
+  }
+  const req = id==null
+    ? api('/api/nodes/config',{method:'POST',body:JSON.stringify({name,ip})})
+    : api(`/api/nodes/config/${id}`,{method:'PUT',body:JSON.stringify({name,ip})});
+  req.then(r=>{
+    if(r.__status!==200) return toast(r.detail||'保存失败');
+    toast(id==null?'已添加，数据 15 秒内生效':'已修改，数据 15 秒内生效');
+    nodeMode = null; drawNodeCards();
+  });
+}
+function delNodeCard(id){
+  if(!confirm('确定删除该节点？监控卡片将同时移除。')) return;
+  api(`/api/nodes/config/${id}`,{method:'DELETE'}).then(()=>{ toast('已删除'); nodeMode=null; drawNodeCards(); });
+}
+
+/* ---------- 模型管理（仅管理员） ---------- */
+let mgEditId = null;
+function pageModelsCfg(P){
+  P.innerHTML = `
+  <h2><span class="dot"></span>模型管理</h2>
+  <div class="sub" style="margin-bottom:12px">接入新 LLM（如 DeepSeek）：添加一条模型记录，填它的服务地址；用户即可自助为该模型申请令牌。修改即时生效，无需重启。</div>
+  <div id="mg-list"></div>
+  <div class="card">
+    <div id="mg-form"></div>
+  </div>`;
+  loadModelsCfg();
+}
+function loadModelsCfg(){
+  api('/api/models-config').then(d => {
+    window._mgCache = d.models||[];
+    const el = $('#mg-list'); if(!el) return;
+    el.innerHTML = window._mgCache.map(m=>`
+      <div class="card" style="margin-bottom:12px">
+        <div class="card-head">
+          <div><b>${esc(m.name)}</b> <span class="tag user mono">${esc(m.alias)}</span>
+            <div class="sub mono" style="margin-top:4px;white-space:pre-line">${esc(m.backends)}</div></div>
+          <div class="card-ops">
+            <button class="ghost mini" onclick="mgEdit(${m.id})">编辑</button>
+            <button class="danger mini" onclick="mgDel(${m.id})">删除</button>
+          </div>
+        </div>
+      </div>`).join('') || '<div class="sub" style="margin-bottom:12px">暂无模型</div>';
+    renderMgForm();
+  });
+}function renderMgForm(){
+  const el = $('#mg-form'); if(!el) return;
+  const editing = mgEditId !== null ? (window._mgCache||[]).find(m=>m.id===mgEditId) : null;
+  el.innerHTML = `
+    <b>${editing ? '编辑模型' : '添加新模型'}</b>
+    <div class="row" style="margin-top:10px">
+      <div style="flex:1"><label style="margin:0">显示名称</label><input id="mg-name" value="${editing?esc(editing.name):''}" placeholder="例如：DeepSeek-V3"></div>
+      <div style="flex:1"><label style="margin:0">模型名（客户端填写）</label><input id="mg-alias" value="${editing?esc(editing.alias):''}" placeholder="例如：deepseek-v3"></div>
+    </div>
+    <label>后端地址（每行一个，支持多机负载均衡）</label>
+    <textarea id="mg-backends" rows="2" style="width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--txt);font-size:13px;font-family:Consolas,monospace" placeholder="http://10.x.x.x:8000/v1">${editing?esc(editing.backends):''}</textarea>
+    <div class="row" style="margin-top:12px">
+      <button class="mini" style="margin:0" onclick="mgSave()">${editing?'保存修改':'添加模型'}</button>
+      ${editing?`<button class="ghost mini" style="margin:0" onclick="mgCancel()">取消</button>`:''}
+    </div>`;
+}
+function mgEdit(id){ mgEditId = id; loadModelsCfg(); }
+function mgCancel(){ mgEditId = null; renderMgForm(); }
+function mgSave(){
+  const name=$('#mg-name').value.trim(), alias=$('#mg-alias').value.trim(), backends=$('#mg-backends').value.trim();
+  const req = mgEditId==null
+    ? api('/api/models-config',{method:'POST',body:JSON.stringify({name,alias,backends})})
+    : api(`/api/models-config/${mgEditId}`,{method:'PUT',body:JSON.stringify({name,alias,backends})});
+  req.then(r=>{
+    if(r.__status!==200) return toast(r.detail||'保存失败');
+    toast(mgEditId==null?'已添加，用户现在可以申请该模型的令牌':'已修改，即时生效');
+    mgEditId=null; loadModelsCfg();
+  });
+}
+function mgDel(id){
+  if(!confirm('确定删除该模型？持有其令牌的用户需先吊销。')) return;
+  api(`/api/models-config/${id}`,{method:'DELETE'}).then(r=>{
+    if(r.__status!==200) return toast(r.detail||'删除失败');
+    toast('已删除'); mgEditId=null; loadModelsCfg();
+  });
+}
+
+if(TOKEN) boot();
+</script>
+</body>
+</html>
